@@ -521,8 +521,8 @@ export function registerIpcHandlers() {
     `
     const params: any[] = []
 
-    if (filters?.from) { query += " AND DATE(s.timestamp,'localtime') >= ?"; params.push(filters.from) }
-    if (filters?.to) { query += " AND DATE(s.timestamp,'localtime') <= ?"; params.push(filters.to) }
+    if (filters?.from) { query += " AND DATE(s.timestamp) >= ?"; params.push(filters.from) }
+    if (filters?.to) { query += " AND DATE(s.timestamp) <= ?"; params.push(filters.to) }
     if (filters?.shift_id) { query += ' AND s.shift_id = ?'; params.push(filters.shift_id) }
     if (filters?.cashier_id) { query += ' AND s.cashier_id = ?'; params.push(filters.cashier_id) }
     query += ' ORDER BY s.timestamp DESC'
@@ -766,7 +766,7 @@ export function registerIpcHandlers() {
       SELECT COALESCE(SUM(total),0) as sales, COALESCE(SUM(total-cost_total),0) as profit,
              COUNT(*) as transactions, COALESCE(AVG(total),0) as avg_ticket,
              COALESCE(SUM(total-cost_total)/NULLIF(SUM(total),0)*100,0) as margin
-      FROM sales WHERE DATE(timestamp,'localtime') BETWEEN ? AND ? AND (cancelled IS NULL OR cancelled = 0)
+      FROM sales WHERE DATE(timestamp) BETWEEN ? AND ? AND (cancelled IS NULL OR cancelled = 0)
     `).get(from, to) as any
 
     const today    = dayKpis(todayStr, todayStr)
@@ -775,13 +775,13 @@ export function registerIpcHandlers() {
     const lastMonth = dayKpis(localDate(lmStart), localDate(lmEnd))
 
     const trend30 = db.prepare(`
-      SELECT DATE(timestamp,'localtime') as date,
+      SELECT DATE(timestamp) as date,
              COALESCE(SUM(total),0) as total,
              COALESCE(SUM(total-cost_total),0) as profit,
              COUNT(*) as transactions
       FROM sales
-      WHERE DATE(timestamp,'localtime') >= DATE('now','localtime','-29 days') AND (cancelled IS NULL OR cancelled = 0)
-      GROUP BY DATE(timestamp,'localtime') ORDER BY date
+      WHERE DATE(timestamp) >= DATE('now','localtime','-29 days') AND (cancelled IS NULL OR cancelled = 0)
+      GROUP BY DATE(timestamp) ORDER BY date
     `).all()
 
     // Fill missing days with zeros
@@ -798,7 +798,7 @@ export function registerIpcHandlers() {
       FROM sale_items si
       JOIN sales s ON si.sale_id=s.id
       JOIN products p ON si.product_id=p.id
-      WHERE DATE(s.timestamp,'localtime')=? AND (s.cancelled IS NULL OR s.cancelled = 0)
+      WHERE DATE(s.timestamp)=? AND (s.cancelled IS NULL OR s.cancelled = 0)
       GROUP BY p.id ORDER BY revenue DESC LIMIT 8
     `).all(todayStr)
 
@@ -808,7 +808,7 @@ export function registerIpcHandlers() {
       FROM sales s
       LEFT JOIN users u ON s.cashier_id=u.id
       LEFT JOIN sale_items si ON si.sale_id=s.id
-      WHERE DATE(s.timestamp,'localtime')=?
+      WHERE DATE(s.timestamp)=?
       GROUP BY s.id ORDER BY s.timestamp DESC LIMIT 10
     `).all(todayStr)
 
@@ -819,10 +819,10 @@ export function registerIpcHandlers() {
     `).all()
 
     const byDayOfWeek = db.prepare(`
-      SELECT CAST(strftime('%w', timestamp, 'localtime') AS INTEGER) as dow,
+      SELECT CAST(strftime('%w', timestamp) AS INTEGER) as dow,
              COALESCE(SUM(total),0) as total, COUNT(*) as count
       FROM sales
-      WHERE DATE(timestamp,'localtime') >= DATE('now','localtime','-90 days') AND (cancelled IS NULL OR cancelled = 0)
+      WHERE DATE(timestamp) >= DATE('now','localtime','-90 days') AND (cancelled IS NULL OR cancelled = 0)
       GROUP BY dow ORDER BY dow
     `).all()
     const DOW_LABELS = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb']
@@ -842,7 +842,7 @@ export function registerIpcHandlers() {
              COALESCE(SUM(si.quantity),0) as sold_30d
       FROM products p
       LEFT JOIN sale_items si ON si.product_id=p.id
-        AND si.sale_id IN (SELECT id FROM sales WHERE DATE(timestamp,'localtime')>=DATE('now','localtime','-30 days'))
+        AND si.sale_id IN (SELECT id FROM sales WHERE DATE(timestamp)>=DATE('now','localtime','-30 days'))
       WHERE p.active=1 AND p.stock > 0
       GROUP BY p.id HAVING sold_30d=0
       ORDER BY p.stock DESC LIMIT 10
@@ -861,18 +861,18 @@ export function registerIpcHandlers() {
         COALESCE(SUM(total - cost_total),0) as total_profit,
         COALESCE(AVG(total),0) as avg_ticket,
         COALESCE(AVG(CASE WHEN total > 0 THEN (total - cost_total)/total * 100 ELSE 0 END),0) as avg_margin
-      FROM sales WHERE DATE(timestamp,'localtime') BETWEEN ? AND ? AND (cancelled IS NULL OR cancelled = 0)
+      FROM sales WHERE DATE(timestamp) BETWEEN ? AND ? AND (cancelled IS NULL OR cancelled = 0)
     `).get(from, to) as any
 
     const byDay = db.prepare(`
-      SELECT DATE(timestamp,'localtime') as date, SUM(total) as total, SUM(total - cost_total) as profit
-      FROM sales WHERE DATE(timestamp,'localtime') BETWEEN ? AND ? AND (cancelled IS NULL OR cancelled = 0)
-      GROUP BY DATE(timestamp,'localtime') ORDER BY date
+      SELECT DATE(timestamp) as date, SUM(total) as total, SUM(total - cost_total) as profit
+      FROM sales WHERE DATE(timestamp) BETWEEN ? AND ? AND (cancelled IS NULL OR cancelled = 0)
+      GROUP BY DATE(timestamp) ORDER BY date
     `).all(from, to)
 
     const byPayment = db.prepare(`
       SELECT payment_type, SUM(total) as total, COUNT(*) as count
-      FROM sales WHERE DATE(timestamp,'localtime') BETWEEN ? AND ? AND (cancelled IS NULL OR cancelled = 0)
+      FROM sales WHERE DATE(timestamp) BETWEEN ? AND ? AND (cancelled IS NULL OR cancelled = 0)
       GROUP BY payment_type
     `).all(from, to)
 
@@ -885,7 +885,7 @@ export function registerIpcHandlers() {
       JOIN sales s ON si.sale_id = s.id
       JOIN products p ON si.product_id = p.id
       LEFT JOIN categories c ON p.category_id = c.id
-      WHERE DATE(s.timestamp,'localtime') BETWEEN ? AND ? AND (s.cancelled IS NULL OR s.cancelled = 0)
+      WHERE DATE(s.timestamp) BETWEEN ? AND ? AND (s.cancelled IS NULL OR s.cancelled = 0)
       GROUP BY c.name ORDER BY total DESC
     `).all(from, to)
 
@@ -898,7 +898,7 @@ export function registerIpcHandlers() {
       JOIN sales s ON si.sale_id = s.id
       JOIN products p ON si.product_id = p.id
       LEFT JOIN categories c ON p.category_id = c.id
-      WHERE DATE(s.timestamp,'localtime') BETWEEN ? AND ? AND (s.cancelled IS NULL OR s.cancelled = 0)
+      WHERE DATE(s.timestamp) BETWEEN ? AND ? AND (s.cancelled IS NULL OR s.cancelled = 0)
       GROUP BY p.id ORDER BY total_revenue DESC LIMIT 10
     `).all(from, to)
 
@@ -912,13 +912,13 @@ export function registerIpcHandlers() {
       JOIN sales s ON si.sale_id = s.id
       JOIN products p ON si.product_id = p.id
       LEFT JOIN categories c ON p.category_id = c.id
-      WHERE DATE(s.timestamp,'localtime') BETWEEN ? AND ? AND (s.cancelled IS NULL OR s.cancelled = 0)
+      WHERE DATE(s.timestamp) BETWEEN ? AND ? AND (s.cancelled IS NULL OR s.cancelled = 0)
       GROUP BY p.id ORDER BY total_profit DESC LIMIT 10
     `).all(from, to)
 
     const byHour = db.prepare(`
-      SELECT CAST(strftime('%H', timestamp, 'localtime') AS INTEGER) as hour, SUM(total) as total, COUNT(*) as count
-      FROM sales WHERE DATE(timestamp,'localtime') BETWEEN ? AND ? AND (cancelled IS NULL OR cancelled = 0)
+      SELECT CAST(strftime('%H', timestamp) AS INTEGER) as hour, SUM(total) as total, COUNT(*) as count
+      FROM sales WHERE DATE(timestamp) BETWEEN ? AND ? AND (cancelled IS NULL OR cancelled = 0)
       GROUP BY hour ORDER BY hour
     `).all(from, to)
 
@@ -936,13 +936,13 @@ export function registerIpcHandlers() {
         COALESCE(SUM(CASE WHEN payment_type='transferencia' THEN total ELSE 0 END),0) as transferencia,
         COALESCE(SUM(CASE WHEN payment_type='mixto'         THEN total ELSE 0 END),0) as mixto
       FROM sales
-      WHERE DATE(timestamp,'localtime') = DATE('now','localtime') AND cancelled = 0
+      WHERE DATE(timestamp) = DATE('now','localtime') AND cancelled = 0
     `).get() as any
 
     const byCashier = db.prepare(`
       SELECT u.name as cashier, COUNT(s.id) as count, COALESCE(SUM(s.total),0) as total
       FROM sales s JOIN users u ON s.cashier_id = u.id
-      WHERE DATE(s.timestamp,'localtime') = DATE('now','localtime') AND s.cancelled = 0
+      WHERE DATE(s.timestamp) = DATE('now','localtime') AND s.cancelled = 0
       GROUP BY s.cashier_id ORDER BY total DESC
     `).all() as any[]
 
@@ -954,22 +954,22 @@ export function registerIpcHandlers() {
       JOIN sales s ON si.sale_id = s.id
       JOIN products p ON si.product_id = p.id
       LEFT JOIN categories c ON p.category_id = c.id
-      WHERE DATE(s.timestamp,'localtime') = DATE('now','localtime') AND s.cancelled = 0
+      WHERE DATE(s.timestamp) = DATE('now','localtime') AND s.cancelled = 0
       GROUP BY c.name ORDER BY total DESC
     `).all() as any[]
 
     const shifts = db.prepare(`
       SELECT COUNT(*) as count,
-        COALESCE((SELECT opening_cash FROM shifts WHERE DATE(started_at,'localtime') = DATE('now','localtime') ORDER BY started_at ASC LIMIT 1), 0) as opening_cash
+        COALESCE((SELECT opening_cash FROM shifts WHERE DATE(started_at) = DATE('now','localtime') ORDER BY started_at ASC LIMIT 1), 0) as opening_cash
       FROM shifts
-      WHERE DATE(started_at,'localtime') = DATE('now','localtime')
+      WHERE DATE(started_at) = DATE('now','localtime')
     `).get() as any
 
     const cashMovements = db.prepare(`
       SELECT cm.type, cm.concept, cm.amount
       FROM cash_movements cm
       JOIN shifts sh ON cm.shift_id = sh.id
-      WHERE DATE(sh.started_at,'localtime') = DATE('now','localtime')
+      WHERE DATE(sh.started_at) = DATE('now','localtime')
       ORDER BY cm.id ASC
     `).all() as any[]
 
@@ -979,7 +979,7 @@ export function registerIpcHandlers() {
     // Efectivo portion of mixto sales (non-cancelled) for today — must count toward cash in drawer
     const mixtoCash = (db.prepare(`
       SELECT COALESCE(SUM(COALESCE(json_extract(payment_details,'$.efectivo'),0) - COALESCE(change_amount,0)),0) as total
-      FROM sales WHERE DATE(timestamp,'localtime') = DATE('now','localtime') AND payment_type='mixto' AND cancelled=0
+      FROM sales WHERE DATE(timestamp) = DATE('now','localtime') AND payment_type='mixto' AND cancelled=0
     `).get() as any).total
 
     const salesTotal = sales?.total || 0
@@ -1017,8 +1017,8 @@ export function registerIpcHandlers() {
       WHERE (s.cancelled IS NULL OR s.cancelled = 0)
     `
     const params: any[] = []
-    if (filters?.from) { query += " AND DATE(s.timestamp,'localtime') >= ?"; params.push(filters.from) }
-    if (filters?.to) { query += " AND DATE(s.timestamp,'localtime') <= ?"; params.push(filters.to) }
+    if (filters?.from) { query += " AND DATE(s.timestamp) >= ?"; params.push(filters.from) }
+    if (filters?.to) { query += " AND DATE(s.timestamp) <= ?"; params.push(filters.to) }
     query += ' ORDER BY s.timestamp DESC'
     return db.prepare(query).all(...params)
   })
